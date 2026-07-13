@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <!-- 모바일 환경에서 화면 확대 방지 및 적절한 크기 조정을 위한 메타 태그 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>지렁이 게임</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Tailwind slate-900 */
+            color: #f8fafc; /* Tailwind slate-50 */
+            margin: 0;
+            overflow: hidden; /* 스크롤 방지 */
+            touch-action: none; /* 모바일 브라우저의 기본 터치 액션(새로고침 등) 방지 */
+        }
+        #game-canvas {
+            background-color: #1e293b; /* Tailwind slate-800 */
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+            border-radius: 12px;
+            width: 100%;
+            max-width: 400px;
+            aspect-ratio: 1 / 1;
+            display: block;
+            margin: 0 auto;
+        }
+        .control-btn {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            width: 64px;
+            height: 64px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 28px;
+            user-select: none;
+            transition: background 0.1s;
+        }
+        .control-btn:active {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        /* 화면 오버레이 (시작/게임오버 화면) */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 12px;
+            z-index: 10;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center h-screen w-screen p-4">
+
+    <div class="w-full max-w-md flex flex-col items-center">
+        
+        <!-- 헤더 및 점수판 -->
+        <div class="w-full flex justify-between items-end mb-4 px-2">
+            <div>
+                <h1 class="text-3xl font-extrabold text-green-400 drop-shadow-md">SNAKE</h1>
+                <p class="text-xs text-slate-400">클래식 지렁이 게임</p>
+            </div>
+            <div class="bg-slate-800 px-4 py-2 rounded-lg border border-slate-700 shadow-inner">
+                <p class="text-sm text-slate-400 font-semibold text-center leading-none mb-1">SCORE</p>
+                <p id="score-display" class="text-2xl font-bold text-white leading-none text-center">0</p>
+            </div>
+        </div>
+
+        <!-- 게임 화면 컨테이너 -->
+        <div class="relative w-full max-w-md">
+            <canvas id="game-canvas" width="400" height="400"></canvas>
+            
+            <!-- 시작 화면 -->
+            <div id="start-screen" class="overlay">
+                <h2 class="text-2xl font-bold mb-6 text-white text-center">준비되셨나요?</h2>
+                <button id="start-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transform transition active:scale-95 text-lg">
+                    게임 시작
+                </button>
+            </div>
+
+            <!-- 게임 오버 화면 -->
+            <div id="game-over-screen" class="overlay hidden">
+                <h2 class="text-4xl font-black mb-2 text-red-500 drop-shadow-lg">GAME OVER</h2>
+                <p class="text-lg text-slate-300 mb-6">최종 점수: <span id="final-score" class="font-bold text-white">0</span></p>
+                <button id="restart-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transform transition active:scale-95 text-lg">
+                    다시 하기
+                </button>
+            </div>
+        </div>
+
+        <!-- 모바일 컨트롤 (방향키) -->
+        <div class="mt-8 grid grid-cols-3 gap-2 sm:hidden relative w-48 h-48">
+            <div class="col-start-2 flex justify-center">
+                <div class="control-btn" id="btn-up">⬆️</div>
+            </div>
+            <div class="col-start-1 row-start-2 flex justify-end">
+                <div class="control-btn" id="btn-left">⬅️</div>
+            </div>
+            <div class="col-start-3 row-start-2 flex justify-start">
+                <div class="control-btn" id="btn-right">➡️</div>
+            </div>
+            <div class="col-start-2 row-start-3 flex justify-center">
+                <div class="control-btn" id="btn-down">⬇️</div>
+            </div>
+        </div>
+        
+        <p class="hidden sm:block mt-6 text-slate-400 text-sm">
+            PC에서는 <kbd class="bg-slate-700 px-2 py-1 rounded text-white">방향키(←↑↓→)</kbd>를 사용하세요.
+        </p>
+
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score-display');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreDisplay = document.getElementById('final-score');
+        
+        // 버튼 요소들
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const btnUp = document.getElementById('btn-up');
+        const btnDown = document.getElementById('btn-down');
+        const btnLeft = document.getElementById('btn-left');
+        const btnRight = document.getElementById('btn-right');
+
+        // 게임 설정 변수
+        const gridSize = 20; // 그리드 1칸의 크기
+        const tileCount = canvas.width / gridSize; // 가로/세로 칸 수 (400/20 = 20칸)
+        
+        // 상태 변수
+        let snake = [];
+        let dx = 0; // x축 이동 방향
+        let dy = 0; // y축 이동 방향
+        let foodX = 0;
+        let foodY = 0;
+        let score = 0;
+        let gameLoopTimeout;
+        let isGameRunning = false;
+        let baseSpeed = 150; // 초기 속도 (밀리초)
+
+        // 게임 초기화 함수
+        function initGame() {
+            // 지렁이 초기 위치 (정중앙 3칸)
+            snake = [
+                {x: 10, y: 10},
+                {x: 10, y: 11},
+                {x: 10, y: 12}
+            ];
+            dx = 0;
+            dy = -1; // 위로 시작
+            score = 0;
+            scoreDisplay.innerText = score;
+            spawnFood();
+            
+            isGameRunning = true;
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            
+            clearTimeout(gameLoopTimeout);
+            gameLoop();
+        }
+
+        // 메인 게임 루프
+        function gameLoop() {
+            if (!isGameRunning) return;
+            
+            update();
+            
+            if (isGameRunning) {
+                draw();
+                // 점수가 높아질수록 속도 증가 (최소 60ms)
+                let currentSpeed = Math.max(60, baseSpeed - (score * 2)); 
+                gameLoopTimeout = setTimeout(gameLoop, currentSpeed);
+            }
+        }
+
+        // 상태 업데이트 로직
+        function update() {
+            // 새 머리 위치 계산
+            const headX = snake[0].x + dx;
+            const headY = snake[0].y + dy;
+
+            // 1. 벽 충돌 검사
+            if (headX < 0 || headX >= tileCount || headY < 0 || headY >= tileCount) {
+                gameOver();
+                return;
+            }
+
+            // 2. 자기 자신과 충돌 검사
+            for (let i = 0; i < snake.length; i++) {
+                if (headX === snake[i].x && headY === snake[i].y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // 머리 추가
+            snake.unshift({x: headX, y: headY});
+
+            // 3. 먹이 먹음 검사
+            if (headX === foodX && headY === foodY) {
+                score += 10;
+                scoreDisplay.innerText = score;
+                spawnFood();
+                // 먹이를 먹었으므로 꼬리를 자르지 않음 (길이 증가)
+            } else {
+                // 먹이를 먹지 않았다면 꼬리를 자름 (이동 효과)
+                snake.pop();
+            }
+        }
+
+        // 게임 오버 처리
+        function gameOver() {
+            isGameRunning = false;
+            finalScoreDisplay.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        // 화면 그리기
+        function draw() {
+            // 캔버스 초기화
+            ctx.fillStyle = '#1e293b'; // 배경색
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 그리드 그리기 (선택사항, 심미성을 위해 연한 선 추가)
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 0.5;
+            for(let i=0; i<=tileCount; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * gridSize, 0);
+                ctx.lineTo(i * gridSize, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * gridSize);
+                ctx.lineTo(canvas.width, i * gridSize);
+                ctx.stroke();
+            }
+
+            // 먹이 그리기 (사과 이모지 활용)
+            ctx.font = `${gridSize * 0.8}px Arial`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("🍎", foodX * gridSize + gridSize/2, foodY * gridSize + gridSize/2);
+
+            // 지렁이 그리기
+            snake.forEach((segment, index) => {
+                if (index === 0) {
+                    // 머리는 밝은 초록색
+                    ctx.fillStyle = '#4ade80';
+                } else {
+                    // 몸통은 약간 어두운 초록색
+                    ctx.fillStyle = '#22c55e';
+                }
+                
+                // 약간의 여백을 두어 마디가 구분되게 둥근 사각형 그리기
+                const padding = 1;
+                const x = segment.x * gridSize + padding;
+                const y = segment.y * gridSize + padding;
+                const size = gridSize - (padding * 2);
+                
+                // Canvas API로 둥근 사각형 그리기 (지원 안될경우 일반 사각형)
+                if(ctx.roundRect) {
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, size, size, index === 0 ? 6 : 4);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(x, y, size, size);
+                }
+            });
+        }
+
+        // 먹이 랜덤 생성
+        function spawnFood() {
+            let validPosition = false;
+            while (!validPosition) {
+                foodX = Math.floor(Math.random() * tileCount);
+                foodY = Math.floor(Math.random() * tileCount);
+                
+                // 먹이가 뱀의 몸통 위에 생성되지 않도록 검사
+                validPosition = true;
+                for (let i = 0; i < snake.length; i++) {
+                    if (snake[i].x === foodX && snake[i].y === foodY) {
+                        validPosition = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 방향 전환 로직 (중복 입력 방지 및 반대 방향 이동 방지)
+        let changingDirection = false;
+        function changeDirection(newDx, newDy) {
+            if (!isGameRunning) return;
+            
+            // 반대 방향으로 되돌아가는 것 방지
+            if (dx === 1 && newDx === -1) return;
+            if (dx === -1 && newDx === 1) return;
+            if (dy === 1 && newDy === -1) return;
+            if (dy === -1 && newDy === 1) return;
+
+            dx = newDx;
+            dy = newDy;
+        }
+
+        // 키보드 이벤트 리스너
+        window.addEventListener('keydown', (e) => {
+            // 게임오버 상태에서 엔터나 스페이스바로 재시작
+            if (!isGameRunning && !gameOverScreen.classList.contains('hidden') && (e.key === 'Enter' || e.key === ' ')) {
+                initGame();
+                return;
+            }
+
+            switch(e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    changeDirection(0, -1);
+                    e.preventDefault(); // 스크롤 방지
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    changeDirection(0, 1);
+                    e.preventDefault();
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    changeDirection(-1, 0);
+                    e.preventDefault();
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    changeDirection(1, 0);
+                    e.preventDefault();
+                    break;
+            }
+        });
+
+        // UI 버튼 이벤트 리스너
+        startBtn.addEventListener('click', initGame);
+        restartBtn.addEventListener('click', initGame);
+
+        // 모바일 컨트롤 버튼 터치/클릭 이벤트
+        const handleControl = (newDx, newDy) => (e) => {
+            e.preventDefault(); // 더블 탭 확대 방지
+            changeDirection(newDx, newDy);
+        };
+
+        btnUp.addEventListener('touchstart', handleControl(0, -1));
+        btnDown.addEventListener('touchstart', handleControl(0, 1));
+        btnLeft.addEventListener('touchstart', handleControl(-1, 0));
+        btnRight.addEventListener('touchstart', handleControl(1, 0));
+        
+        // 마우스 클릭도 지원 (테스트용)
+        btnUp.addEventListener('mousedown', handleControl(0, -1));
+        btnDown.addEventListener('mousedown', handleControl(0, 1));
+        btnLeft.addEventListener('mousedown', handleControl(-1, 0));
+        btnRight.addEventListener('mousedown', handleControl(1, 0));
+
+        // 초기 화면 한번 그리기 (비어있는 상태)
+        draw();
+
+    </script>
+</body>
+</html>
